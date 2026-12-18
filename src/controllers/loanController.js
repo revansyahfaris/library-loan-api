@@ -48,7 +48,16 @@ async function adjustStock(bookId, delta) {
   await supabase.from('books').update({ stock: nextStock }).eq('id', bookId);
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function findLoanOrFail(id) {
+  // An id that is not a UUID can never match; answer 404 instead of letting
+  // Postgres reject it (which used to surface as a 500)
+  if (!UUID_PATTERN.test(id)) {
+    throw new ApiError(404, `Peminjaman dengan id ${id} tidak ditemukan`);
+  }
+
   const { data, error } = await supabase
     .from('loans')
     .select('*')

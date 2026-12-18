@@ -22,10 +22,15 @@ function errorHandler(err, req, res, next) {
   }
 
   if (err instanceof ApiError) {
+    const isServerError = err.statusCode >= 500;
+    if (isServerError) console.error('[API ERROR]', err.message, err.details);
+    // Upstream error text (database, gateway) stays in the logs in production
+    const showDetail =
+      err.details && (!isServerError || process.env.NODE_ENV !== 'production');
     return res.status(err.statusCode).json({
       success: false,
       message: err.message,
-      ...(err.details ? { detail: err.details } : {}),
+      ...(showDetail ? { detail: err.details } : {}),
     });
   }
 
