@@ -1,0 +1,1300 @@
+{
+  "info": {
+    "_postman_id": "d7f8535c-3613-492c-8029-0505a30eee90",
+    "name": "Library Loan API – QA Suite",
+    "description": "30 automated API tests for https://library-loan-api-two.vercel.app (Node.js, Express, Supabase).\n\nRun the whole collection in order with the Collection Runner. The suite creates two test loans and deletes them at the end of their folders.\n\nAuthor: Muhammad Faris Revansyah",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Smoke and setup",
+      "item": [
+        {
+          "name": "TC-01 Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-02 List members (store a member id)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "members"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "pm.test(\"data is a non-empty array\", () => pm.expect(data).to.be.an(\"array\").that.is.not.empty);",
+                  "pm.collectionVariables.set(\"memberId\", data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-03 List available books (store a book id and its stock)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books?available=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books"
+              ],
+              "query": [
+                {
+                  "key": "available",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "pm.test(\"data is a non-empty array\", () => pm.expect(data).to.be.an(\"array\").that.is.not.empty);",
+                  "pm.test(\"Every book from ?available=true has stock > 0\", () => data.forEach(b => pm.expect(b.stock).to.be.above(0)));",
+                  "const book = data.sort((a, b) => b.stock - a.stock)[0];",
+                  "pm.collectionVariables.set(\"bookId\", book.id);",
+                  "pm.collectionVariables.set(\"stockBefore\", book.stock);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Read, filter, sort, paginate",
+      "item": [
+        {
+          "name": "TC-04 List loans with default pagination",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"Has meta with page, limit, total\", () => pm.expect(j.meta).to.include.keys(\"page\", \"limit\", \"total\"));",
+                  "pm.test(\"Default limit is 10\", () => pm.expect(j.meta.limit).to.eql(10));",
+                  "pm.test(\"Returns at most 10 rows\", () => pm.expect(j.data.length).to.be.at.most(10));",
+                  "pm.test(\"Each loan includes member and book details\", () => j.data.forEach(l => { pm.expect(l).to.have.property(\"member\"); pm.expect(l).to.have.property(\"book\"); }));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-05 Filter loans by status=Terlambat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans?status=Terlambat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "Terlambat"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Every row has status Terlambat\", () => pm.response.json().data.forEach(l => pm.expect(l.status).to.eql(\"Terlambat\")));",
+                  "pm.test(\"Overdue rows really are past due and not returned\", () => {",
+                  "  const today = new Date().toISOString().slice(0, 10);",
+                  "  pm.response.json().data.forEach(l => { pm.expect(l.return_date).to.be.null; pm.expect(l.due_date < today).to.be.true; });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06 Sort loans by due_date ascending",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans?sort_by=due_date&order=asc&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "sort_by",
+                  "value": "due_date"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const dates = pm.response.json().data.map(l => l.due_date);",
+                  "pm.test(\"due_date is in ascending order\", () => pm.expect(dates).to.eql([...dates].sort()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07 Pagination page 2 does not repeat page 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans?page=2&limit=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "2"
+                },
+                {
+                  "key": "limit",
+                  "value": "2"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"meta.page is 2\", () => pm.expect(pm.response.json().meta.page).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Loan lifecycle (create → return → delete)",
+      "item": [
+        {
+          "name": "TC-08 Create a loan with only member_id and book_id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"member_id\": \"{{memberId}}\",\n  \"book_id\": \"{{bookId}}\",\n  \"notes\": \"QA test loan, safe to delete\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const l = pm.response.json().data;",
+                  "pm.collectionVariables.set(\"loanId\", l.id);",
+                  "pm.test(\"Status is Dipinjam, fine 0, not returned\", () => { pm.expect(l.status).to.eql(\"Dipinjam\"); pm.expect(l.fine).to.eql(0); pm.expect(l.return_date).to.be.null; });",
+                  "pm.test(\"Default due_date = loan_date + 7 days\", () => {",
+                  "  const diff = (new Date(l.due_date) - new Date(l.loan_date)) / 86400000;",
+                  "  pm.expect(diff).to.eql(7);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-09 Book stock decreases by 1 after a loan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "const book = pm.response.json().data.find(b => b.id === pm.collectionVariables.get(\"bookId\"));",
+                  "pm.test(\"Stock = stockBefore - 1\", () => pm.expect(book.stock).to.eql(Number(pm.collectionVariables.get(\"stockBefore\")) - 1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-10 Get the new loan by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{loanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{loanId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns the same id\", () => pm.expect(pm.response.json().data.id).to.eql(pm.collectionVariables.get(\"loanId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-11 Extend the due date with PUT",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{loanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{loanId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"due_date\": \"{{newDue}}\",\n  \"notes\": \"Extended by QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = (offset) => { const t = new Date(); t.setDate(t.getDate() + offset); return t.toISOString().slice(0, 10); };",
+                  "",
+                  "pm.collectionVariables.set(\"newDue\", d(14));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"due_date updated\", () => pm.expect(pm.response.json().data.due_date).to.eql(pm.collectionVariables.get(\"newDue\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-12 Return the book on time (fine must be 0)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{loanId}}/return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{loanId}}",
+                "return"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"return_date\": \"{{today}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = (offset) => { const t = new Date(); t.setDate(t.getDate() + offset); return t.toISOString().slice(0, 10); };",
+                  "",
+                  "pm.collectionVariables.set(\"today\", d(0));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json().data;",
+                  "pm.test(\"Status Dikembalikan and fine 0\", () => { pm.expect(l.status).to.eql(\"Dikembalikan\"); pm.expect(l.fine).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-13 Returning the same loan twice is rejected (409)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{loanId}}/return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{loanId}}",
+                "return"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"return_date\": \"{{today}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"success is false\", () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-14 Book stock is restored after return",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "const book = pm.response.json().data.find(b => b.id === pm.collectionVariables.get(\"bookId\"));",
+                  "pm.test(\"Stock = stockBefore\", () => pm.expect(book.stock).to.eql(Number(pm.collectionVariables.get(\"stockBefore\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-15 Delete the test loan",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{loanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{loanId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-16 Deleted loan returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{loanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{loanId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Business rule: late fine",
+      "item": [
+        {
+          "name": "TC-17 Create a back-dated loan that is already overdue",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"member_id\": \"{{memberId}}\",\n  \"book_id\": \"{{bookId}}\",\n  \"loan_date\": \"{{lateLoan}}\",\n  \"due_date\": \"{{lateDue}}\",\n  \"notes\": \"QA late-return test, safe to delete\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = (offset) => { const t = new Date(); t.setDate(t.getDate() + offset); return t.toISOString().slice(0, 10); };",
+                  "",
+                  "pm.collectionVariables.set(\"lateLoan\", d(-20));",
+                  "pm.collectionVariables.set(\"lateDue\", d(-13));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"lateLoanId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-18 Overdue loan shows status Terlambat on read",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{lateLoanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{lateLoanId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status auto-synced to Terlambat\", () => pm.expect(pm.response.json().data.status).to.eql(\"Terlambat\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-19 Late return computes fine = 13 days x Rp1.000",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{lateLoanId}}/return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{lateLoanId}}",
+                "return"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"return_date\": \"{{today}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = (offset) => { const t = new Date(); t.setDate(t.getDate() + offset); return t.toISOString().slice(0, 10); };",
+                  "",
+                  "pm.collectionVariables.set(\"today\", d(0));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time < 3000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+                  "pm.test(\"Body is JSON with a 'success' field\", () => { pm.response.to.be.json; pm.expect(pm.response.json()).to.have.property(\"success\"); });",
+                  "",
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json().data;",
+                  "pm.test(\"Status Dikembalikan\", () => pm.expect(l.status).to.eql(\"Dikembalikan\"));",
+                  "pm.test(\"Fine = 13000\", () => pm.expect(l.fine).to.eql(13000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-20 Clean up the late-return loan",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/{{lateLoanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "{{lateLoanId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Negative and edge cases",
+      "item": [
+        {
+          "name": "TC-21 Missing book_id is rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"member_id\": \"{{memberId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"errors mention book_id\", () => pm.expect(JSON.stringify(pm.response.json().errors)).to.include(\"book_id\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-22 Invalid UUID is rejected (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"member_id\": \"abc\",\n  \"book_id\": \"{{bookId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-23 due_date before loan_date is rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"member_id\": \"{{memberId}}\",\n  \"book_id\": \"{{bookId}}\",\n  \"loan_date\": \"2026-12-10\",\n  \"due_date\": \"2026-12-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"No loan was created\", () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-24 Non-existent member is rejected (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"member_id\": \"00000000-0000-4000-8000-000000000000\",\n  \"book_id\": \"{{bookId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-25 Malformed loan id in the URL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans/not-a-uuid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans",
+                "not-a-uuid"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404 or 422, not 500\", () => pm.expect(pm.response.code).to.be.oneOf([404, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-26 limit above 100 is rejected or capped",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans?limit=1000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1000"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Not a server error\", () => pm.expect(pm.response.code).to.be.below(500));",
+                  "if (pm.response.code === 200) pm.test(\"meta.limit is capped at 100\", () => pm.expect(pm.response.json().meta.limit).to.be.at.most(100));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-27 Unknown status value",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans?status=Hilang",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "Hilang"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-28 page=0 is rejected or treated as page 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Not a server error\", () => pm.expect(pm.response.code).to.be.below(500));",
+                  "if (pm.response.code === 200) pm.test(\"meta.page is 1\", () => pm.expect(pm.response.json().meta.page).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-29 Unknown endpoint returns JSON 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/unknown",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "unknown"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Body is JSON\", () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-30 SQL-like text in a search filter is handled safely",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loans?member_name=' OR 1=1 --",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loans"
+              ],
+              "query": [
+                {
+                  "key": "member_name",
+                  "value": "' OR 1=1 --"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Not a server error\", () => pm.expect(pm.response.code).to.be.below(500));",
+                  "if (pm.response.code === 200) pm.test(\"Does not return every loan\", () => pm.expect(pm.response.json().meta.total).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://library-loan-api-two.vercel.app"
+    },
+    {
+      "key": "memberId",
+      "value": ""
+    },
+    {
+      "key": "bookId",
+      "value": ""
+    },
+    {
+      "key": "stockBefore",
+      "value": ""
+    },
+    {
+      "key": "loanId",
+      "value": ""
+    },
+    {
+      "key": "newDue",
+      "value": ""
+    },
+    {
+      "key": "today",
+      "value": ""
+    },
+    {
+      "key": "lateLoanId",
+      "value": ""
+    },
+    {
+      "key": "lateLoan",
+      "value": ""
+    },
+    {
+      "key": "lateDue",
+      "value": ""
+    }
+  ]
+}
