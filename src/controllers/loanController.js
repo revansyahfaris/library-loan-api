@@ -123,6 +123,12 @@ async function listLoans(req, res, next) {
 
     const { data, error, count } = await query;
     if (error) {
+      // Supabase's firewall (Cloudflare) rejects search text that looks like
+      // SQL injection with an HTML page; that is a bad request, not a crash
+      const blockedByFirewall = /<html|cloudflare/i.test(error.message || '');
+      if (blockedByFirewall && (filters.member_name || filters.book_title)) {
+        throw new ApiError(400, 'Kata kunci pencarian tidak dapat diproses, coba kata kunci lain');
+      }
       throw new ApiError(500, 'Gagal mengambil daftar peminjaman', error.message);
     }
 
